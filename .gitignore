@@ -19,3 +19,4 @@ agentcore/.env.local
 agent/
 docs/video-script.md
 app/moderation.config.local.yaml
+data/
