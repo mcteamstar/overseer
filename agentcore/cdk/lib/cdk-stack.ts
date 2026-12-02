@@ -1,6 +1,7 @@
 import { AgentCoreApplication, type AgentCoreApplicationProps } from '@aws/agentcore-cdk';
 import { Stack, type StackProps } from 'aws-cdk-lib';
 import * as iam from 'aws-cdk-lib/aws-iam';
+import * as lambda from 'aws-cdk-lib/aws-lambda';
 import { Construct } from 'constructs';
 
 export interface AgentCoreStackProps extends StackProps {
@@ -13,6 +14,18 @@ export class AgentCoreStack extends Stack {
   constructor(scope: Construct, id: string, props: AgentCoreStackProps) {
     super(scope, id, props);
     this.application = new AgentCoreApplication(this, 'Application', props.application);
+
+    // AgentCore CDK creates a ZIP Lambda to run container image builds and currently pins it to Node.js 22.
+    // Override that helper Lambda; the AgentCore runtime's Dockerfile is a separate runtime image.
+    const containerBuildHandler = this.node.findAll().find(
+      (node): node is lambda.CfnFunction =>
+        node instanceof lambda.CfnFunction &&
+        node.node.path.endsWith('/ContainerBuildHandler/Resource'),
+    );
+    if (!containerBuildHandler) {
+      throw new Error('Could not find the AgentCore container build handler Lambda');
+    }
+    containerBuildHandler.runtime = lambda.Runtime.NODEJS_24_X.name;
 
     const moderator = this.application.runtime('moderator');
 
