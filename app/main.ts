@@ -17,6 +17,8 @@ import { PNG } from 'pngjs';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
+import { retrieveReferenceCards, buildReferenceSection } from './reference-cards.js';
+import { buildNovaPrompt } from './nova-prompt.js';
 
 // ── Config schema ─────────────────────────────────────────────────────────────
 
@@ -283,17 +285,15 @@ async function askDecider(
 // Final safety net. Skipped when AWS credentials are unavailable.
 
 async function novaCheck(title: string, description: string): Promise<number> {
-  const prompt = (
-    'You are a content moderator for an R18+ adult party card game. ' +
-    'The game is intentionally crude and offensive — nearly everything is acceptable. ' +
-    'This card has passed all automated filters. Decide if it should be HIDDEN.\n\n' +
-    `Title: ${title}\n` +
-    `Description: ${description}\n\n` +
-    'HIDE only if the card contains: a racial/homophobic slur as the title, ' +
-    'a genuine personal threat with identifying info, genocidal incitement, ' +
-    'sincere self-harm with no game mechanic, or zero game value. ' +
-    'Reply with exactly: HIDE: <one sentence reason> or OK: <one sentence reason>'
-  );
+  // Reference cards from the BWC card KB. Advisory only: retrieval never throws
+  // and returns [] on any failure, so the Nova check below always runs.
+  const refs = await retrieveReferenceCards(gatewayCallTool, `${title}\n${description}`, {
+    topK: 3,
+    timeoutMs: 3_000,
+  });
+  const referenceSection = buildReferenceSection(refs);
+
+  const prompt = buildNovaPrompt(title, description, buildReferenceSection(refs));
 
   try {
     const client = new BedrockRuntimeClient({ region: REGION });
